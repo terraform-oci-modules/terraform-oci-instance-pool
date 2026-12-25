@@ -67,5 +67,15 @@ Three bugs found and fixed:
 - The example's private subnet had no route to OCI services, so no metrics arrived
   and CPU rules could not fire (the example now has a NAT gateway).
 
+A smaller pool with metric rules then covered edits to a pool that had grown beyond
+`size`:
+
+- Renaming it, and pausing and resuming autoscaling, kept its size.
+- Upgrading from 0.1.0 with metric rules reset it to `size` once, because the policy
+  got a fixed name.
+- OCI rejected a policy without a scale-out or a scale-in rule, and an empty
+  `fault_domains`. Both now fail in the plan. Listing all three fault domains undoes
+  a narrower choice.
+
 Not run live: scaling in on low CPU, `query` rules, IPv6 (`assign_ipv6ip`), network
 load balancers, capacity reservations and customer encryption keys.
