@@ -287,7 +287,7 @@ run "create_false" {
     ignore_size_changes = true
     min_size            = 1
     max_size            = 4
-    scaling_policies    = { cpu-high = { value = 1, metric_type = "CPU_UTILIZATION", operator = "GT", threshold = 70 } }
+    scaling_policies    = { cpu-high = { value = 1, metric_type = "CPU_UTILIZATION", operator = "GT", threshold = 70 }, scale-in = { value = -1, metric_type = "CPU_UTILIZATION", operator = "LT", threshold = 20 } }
   }
 
   assert {
@@ -436,6 +436,16 @@ run "rejects_fault_domain" {
   expect_failures = [var.placement_configurations]
 }
 
+run "rejects_empty_fault_domains" {
+  command = plan
+
+  variables {
+    placement_configurations = [{ availability_domain = 1, subnet_id = "ocid1.subnet.oc1.iad.unit", fault_domains = [] }]
+  }
+
+  expect_failures = [var.placement_configurations]
+}
+
 run "rejects_negative_size" {
   command = plan
 
@@ -484,6 +494,111 @@ run "rejects_pre_termination_mode" {
   }
 
   expect_failures = [var.pre_termination_action]
+}
+
+run "rejects_scaling_without_scale_in" {
+  command = plan
+
+  variables {
+    ignore_size_changes = true
+    min_size            = 1
+    max_size            = 4
+    scaling_policies = {
+      out = { value = 1, metric_type = "CPU_UTILIZATION", operator = "GT", threshold = 70 }
+    }
+  }
+
+  expect_failures = [var.scaling_policies]
+}
+
+run "rejects_scaling_without_scale_out" {
+  command = plan
+
+  variables {
+    ignore_size_changes = true
+    min_size            = 1
+    max_size            = 4
+    scaling_policies = {
+      in = { value = -1, metric_type = "CPU_UTILIZATION", operator = "LT", threshold = 20 }
+    }
+  }
+
+  expect_failures = [var.scaling_policies]
+}
+
+run "rejects_pending_duration_format" {
+  command = plan
+
+  variables {
+    ignore_size_changes = true
+    min_size            = 1
+    max_size            = 4
+    scaling_policies = {
+      out = { value = 1, metric_type = "CPU_UTILIZATION", operator = "GT", threshold = 70, pending_duration = "5m" }
+      in  = { value = -1, metric_type = "CPU_UTILIZATION", operator = "LT", threshold = 20 }
+    }
+  }
+
+  expect_failures = [var.scaling_policies]
+}
+
+run "rejects_pending_duration_too_short" {
+  command = plan
+
+  variables {
+    ignore_size_changes = true
+    min_size            = 1
+    max_size            = 4
+    scaling_policies = {
+      out = { value = 1, metric_type = "CPU_UTILIZATION", operator = "GT", threshold = 70, pending_duration = "PT1M" }
+      in  = { value = -1, metric_type = "CPU_UTILIZATION", operator = "LT", threshold = 20 }
+    }
+  }
+
+  expect_failures = [var.scaling_policies]
+}
+
+run "rejects_fractional_min_size" {
+  command = plan
+
+  variables {
+    ignore_size_changes = true
+    min_size            = 0.5
+    max_size            = 4
+    scaling_policies = {
+      out = { value = 1, metric_type = "CPU_UTILIZATION", operator = "GT", threshold = 70 }
+      in  = { value = -1, metric_type = "CPU_UTILIZATION", operator = "LT", threshold = 20 }
+    }
+  }
+
+  expect_failures = [var.min_size]
+}
+
+run "rejects_fractional_max_size" {
+  command = plan
+
+  variables {
+    ignore_size_changes = true
+    min_size            = 1
+    max_size            = 4.5
+    scaling_policies = {
+      out = { value = 1, metric_type = "CPU_UTILIZATION", operator = "GT", threshold = 70 }
+      in  = { value = -1, metric_type = "CPU_UTILIZATION", operator = "LT", threshold = 20 }
+    }
+  }
+
+  expect_failures = [var.max_size]
+}
+
+run "rejects_negative_schedule_size" {
+  command = plan
+
+  variables {
+    ignore_size_changes = true
+    schedules           = { a = { expression = "0 0 7 ? * * *", size = -1 } }
+  }
+
+  expect_failures = [var.schedules]
 }
 
 run "rejects_zero_scaling_value" {
@@ -652,7 +767,7 @@ run "rejects_cpu_rule_without_monitoring" {
     ignore_size_changes    = true
     min_size               = 1
     max_size               = 4
-    scaling_policies       = { cpu-high = { value = 1, metric_type = "CPU_UTILIZATION", operator = "GT", threshold = 70 } }
+    scaling_policies       = { cpu-high = { value = 1, metric_type = "CPU_UTILIZATION", operator = "GT", threshold = 70 }, scale-in = { value = -1, metric_type = "CPU_UTILIZATION", operator = "LT", threshold = 20 } }
     is_monitoring_disabled = true
   }
 
@@ -687,7 +802,7 @@ run "rejects_scaling_with_managed_size" {
     ignore_size_changes = false
     min_size            = 1
     max_size            = 4
-    scaling_policies    = { cpu-high = { value = 1, metric_type = "CPU_UTILIZATION", operator = "GT", threshold = 70 } }
+    scaling_policies    = { cpu-high = { value = 1, metric_type = "CPU_UTILIZATION", operator = "GT", threshold = 70 }, scale-in = { value = -1, metric_type = "CPU_UTILIZATION", operator = "LT", threshold = 20 } }
   }
 
   expect_failures = [oci_core_instance_pool.this]
@@ -710,7 +825,7 @@ run "rejects_scaling_policies_with_schedules" {
     ignore_size_changes = true
     min_size            = 1
     max_size            = 4
-    scaling_policies    = { cpu-high = { value = 1, metric_type = "CPU_UTILIZATION", operator = "GT", threshold = 70 } }
+    scaling_policies    = { cpu-high = { value = 1, metric_type = "CPU_UTILIZATION", operator = "GT", threshold = 70 }, scale-in = { value = -1, metric_type = "CPU_UTILIZATION", operator = "LT", threshold = 20 } }
     schedules           = { a = { expression = "0 0 7 ? * * *", action = "STOP" } }
   }
 
@@ -722,7 +837,7 @@ run "rejects_scaling_without_limits" {
 
   variables {
     ignore_size_changes = true
-    scaling_policies    = { cpu-high = { value = 1, metric_type = "CPU_UTILIZATION", operator = "GT", threshold = 70 } }
+    scaling_policies    = { cpu-high = { value = 1, metric_type = "CPU_UTILIZATION", operator = "GT", threshold = 70 }, scale-in = { value = -1, metric_type = "CPU_UTILIZATION", operator = "LT", threshold = 20 } }
   }
 
   expect_failures = [oci_autoscaling_auto_scaling_configuration.this]
@@ -735,7 +850,7 @@ run "rejects_size_outside_limits" {
     ignore_size_changes = true
     min_size            = 1
     max_size            = 4
-    scaling_policies    = { cpu-high = { value = 1, metric_type = "CPU_UTILIZATION", operator = "GT", threshold = 70 } }
+    scaling_policies    = { cpu-high = { value = 1, metric_type = "CPU_UTILIZATION", operator = "GT", threshold = 70 }, scale-in = { value = -1, metric_type = "CPU_UTILIZATION", operator = "LT", threshold = 20 } }
     size                = 5
   }
 
@@ -759,8 +874,8 @@ run "metric_autoscaling" {
   }
 
   assert {
-    condition     = length(oci_autoscaling_auto_scaling_configuration.this[0].policies) == 1 && oci_autoscaling_auto_scaling_configuration.this[0].policies[0].policy_type == "threshold" && length(oci_autoscaling_auto_scaling_configuration.this[0].policies[0].rules) == 2
-    error_message = "All rules must go into one threshold policy."
+    condition     = length(oci_autoscaling_auto_scaling_configuration.this[0].policies) == 1 && oci_autoscaling_auto_scaling_configuration.this[0].policies[0].policy_type == "threshold" && length(oci_autoscaling_auto_scaling_configuration.this[0].policies[0].rules) == 2 && oci_autoscaling_auto_scaling_configuration.this[0].policies[0].display_name == "scaling-policies"
+    error_message = "All rules must go into one threshold policy, named independently of var.name (a new name would reset the pool)."
   }
 
   assert {
