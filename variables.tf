@@ -277,7 +277,8 @@ variable "placement_configurations" {
       availability_domain : 1, 2 or 3. The module looks the full name up.
       subnet_id           : OCID of the subnet for the primary VNIC.
       fault_domains       : e.g. ["FAULT-DOMAIN-1", "FAULT-DOMAIN-2"]. OCI makes a
-                            best effort over all of them when null.
+                            best effort over all of them when null. Once set,
+                            removing it changes nothing: list all three instead.
       assign_ipv6ip       : also assign an IPv6 address from the subnet.
   EOT
   type = list(object({
@@ -302,6 +303,10 @@ variable "placement_configurations" {
   validation {
     condition     = alltrue(flatten([for p in var.placement_configurations : [for f in coalesce(p.fault_domains, []) : contains(["FAULT-DOMAIN-1", "FAULT-DOMAIN-2", "FAULT-DOMAIN-3"], f)]]))
     error_message = "placement_configurations[*].fault_domains entries must be FAULT-DOMAIN-1, FAULT-DOMAIN-2 or FAULT-DOMAIN-3."
+  }
+  validation {
+    condition     = alltrue([for p in var.placement_configurations : length(coalesce(p.fault_domains, ["any"])) > 0])
+    error_message = "placement_configurations[*].fault_domains cannot be empty (an OCI limit). Leave it out, or list all three."
   }
 }
 
@@ -331,7 +336,7 @@ variable "ignore_size_changes" {
 }
 
 variable "instance_display_name_formatter" {
-  description = "Pattern for the display names of new instances. Must contain the token `$${launchCount}`, written `$$${launchCount}` in Terraform"
+  description = "Pattern for the display names of new instances. Must contain the token `$${launchCount}`, written `$$${launchCount}` in Terraform. Once set, it can be changed but not removed"
   type        = string
   default     = null
 
@@ -342,7 +347,7 @@ variable "instance_display_name_formatter" {
 }
 
 variable "instance_hostname_formatter" {
-  description = "Pattern for the host names of new instances. Must contain the token `$${launchCount}`, written `$$${launchCount}` in Terraform"
+  description = "Pattern for the host names of new instances. Must contain the token `$${launchCount}`, written `$$${launchCount}` in Terraform. Once set, it can be changed but not removed"
   type        = string
   default     = null
 
@@ -412,11 +417,13 @@ variable "pre_termination_action" {
 variable "scaling_policies" {
   description = <<-EOT
     Map of metric rules that change the pool size between `min_size` and
-    `max_size`. The key is the rule's name. Cannot be combined with `schedules`
-    (an OCI limit). Needs `ignore_size_changes = true`.
+    `max_size`. The key is the rule's name. OCI requires at least one rule that
+    scales out and one that scales in. Cannot be combined with `schedules` (an OCI
+    limit). Needs `ignore_size_changes = true`.
 
       value            : instances to add (positive) or remove (negative).
-      pending_duration : how long the condition must hold, PT3M (default) to PT1H.
+      pending_duration : how long the condition must hold, in whole
+                         minutes: PT3M (default) to PT60M, or PT1H.
 
     For a CPU or memory rule:
       metric_type      : CPU_UTILIZATION or MEMORY_UTILIZATION.
@@ -450,6 +457,14 @@ variable "scaling_policies" {
     error_message = "scaling_policies[*].value must be positive (scale out) or negative (scale in), not 0."
   }
   validation {
+    condition     = length(var.scaling_policies) == 0 || (anytrue([for r in values(var.scaling_policies) : r.value > 0]) && anytrue([for r in values(var.scaling_policies) : r.value < 0]))
+    error_message = "scaling_policies needs at least one scale-out rule (positive value) and one scale-in rule (negative value)."
+  }
+  validation {
+    condition     = alltrue([for r in values(var.scaling_policies) : can(regex("^PT(([3-9]|[1-5][0-9]|60)M|1H)$", coalesce(r.pending_duration, "PT3M")))])
+    error_message = "scaling_policies[*].pending_duration must be PT3M to PT60M, or PT1H."
+  }
+  validation {
     condition = alltrue([for r in values(var.scaling_policies) :
       r.query != null
       ? r.namespace != null && r.metric_type == null && r.operator == null && r.threshold == null
@@ -471,12 +486,22 @@ variable "min_size" {
   description = "Smallest size `scaling_policies` may shrink the pool to. Required with `scaling_policies`"
   type        = number
   default     = null
+
+  validation {
+    condition     = coalesce(var.min_size, 0) >= 0 && floor(coalesce(var.min_size, 0)) == coalesce(var.min_size, 0)
+    error_message = "min_size must be a whole number, 0 or more."
+  }
 }
 
 variable "max_size" {
   description = "Largest size `scaling_policies` may grow the pool to. Required with `scaling_policies`"
   type        = number
   default     = null
+
+  validation {
+    condition     = coalesce(var.max_size, 1) >= 1 && floor(coalesce(var.max_size, 1)) == coalesce(var.max_size, 1)
+    error_message = "max_size must be a whole number, 1 or more."
+  }
 }
 
 variable "cool_down_in_seconds" {
@@ -516,6 +541,10 @@ variable "schedules" {
   validation {
     condition     = alltrue([for s in values(var.schedules) : (s.size == null) != (s.action == null)])
     error_message = "Each schedules entry sets exactly one of size and action."
+  }
+  validation {
+    condition     = alltrue([for s in values(var.schedules) : coalesce(s.size, 0) >= 0 && floor(coalesce(s.size, 0)) == coalesce(s.size, 0)])
+    error_message = "schedules[*].size must be a whole number, 0 or more."
   }
   validation {
     condition     = alltrue([for s in values(var.schedules) : contains(["START", "STOP", "SOFTSTOP", "RESET", "SOFTRESET"], coalesce(s.action, "START"))])

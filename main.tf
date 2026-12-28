@@ -335,7 +335,7 @@ resource "oci_autoscaling_auto_scaling_configuration" "this" {
     for_each = length(var.scaling_policies) > 0 ? [1] : []
     content {
       policy_type  = "threshold"
-      display_name = var.name
+      display_name = "scaling-policies" # not var.name: a change here recreates the configuration
       is_enabled   = true
 
       capacity {
